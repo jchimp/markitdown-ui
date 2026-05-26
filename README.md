@@ -4,8 +4,6 @@ A lightweight Flask web UI for Microsoft's [MarkItDown](https://github.com/micro
 
 ![Convert Page](screenshots/convert.png)
 
-![Preview Page](screenshots/preview.png)
-
 ---
 
 ## Features
