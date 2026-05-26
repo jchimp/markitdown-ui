@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+
+{% block title %}MarkItDown — Convert{% endblock %}
+{% block nav_convert %}active{% endblock %}
+
+{% block extra_css %}
+    .container-tight{max-width:80%; width:80%}
+    .drop-zone{
+      border:2px dashed var(--dz-border);border-radius:.75rem;
+      padding:2.5rem 1.5rem;text-align:center;cursor:pointer;
+      transition:all .2s ease;background:var(--dz-bg);
+    }
+    .drop-zone:hover,.drop-zone.drag-over{background:var(--dz-hover);border-color:var(--dz-active)}
+    .drop-zone .dz-icon{font-size:2.2rem;opacity:.35;margin-bottom:.4rem}
+    .output-area{
+      min-height:120px;max-height:50vh;overflow-y:auto;
+      font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;
+      font-size:.8rem;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;
+      margin:0;padding:1rem;background:transparent;color:inherit;border:none;
+    }
+    .file-list .file-item{font-size:.82rem;padding:.35rem .6rem;border-radius:.4rem;display:flex;align-items:center;gap:.4rem}
+    .file-list .file-item:hover{background:var(--dz-hover)}
+    .result-entry{margin-bottom:1rem}
+    .result-entry .card-header{cursor:pointer}
+    .result-entry .card-header:hover{background:var(--dz-hover)}
+    .batch-progress{height:4px;border-radius:2px}
+    .batch-progress .progress-bar{transition:width .3s ease}
+    .fmt-badge{font-size:.62rem;font-weight:500;letter-spacing:.03em}
+    .divider-text{font-size:.78rem}
+    #resultCard{display:none}
+    #batchResults{display:none}
+    #errorAlert{display:none}
+    #fileListArea{display:none}
+{% endblock %}
+
+{% block body %}
+<main class="container-tight mx-auto px-3 py-4">
+
+  <!-- Drop Zone -->
+  <div class="drop-zone" id="dropZone">
+    <div class="dz-icon"><i class="bi bi-cloud-arrow-up"></i></div>
+    <div class="fw-medium mb-1">Drop file(s) here or click to browse</div>
+    <small class="text-body-secondary">Single file or select multiple for batch conversion</small>
+    <div class="d-flex flex-wrap justify-content-center gap-1 mt-2">
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">PDF</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">DOCX</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">XLSX</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">PPTX</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">CSV</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">JSON</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">HTML</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">XML</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">ZIP</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">IMG</span>
+      <span class="badge rounded-pill text-bg-secondary fmt-badge">WAV/MP3</span>
+    </div>
+    <input type="file" id="fileInput" class="d-none" multiple
+           accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.csv,.json,.xml,.html,.htm,.txt,.md,.zip,.rar,.7z,.png,.jpg,.jpeg,.gif,.bmp,.tiff,.wav,.mp3,.m4a">
+  </div>
+
+  <!-- File List -->
+  <div id="fileListArea" class="mt-2">
+    <div class="d-flex align-items-center justify-content-between mb-1 px-1">
+      <small class="text-body-secondary"><span id="fileCount"></span> file(s) selected</small>
+      <button class="btn btn-sm btn-link text-danger p-0" id="clearAll"><i class="bi bi-x-lg me-1"></i>Clear</button>
+    </div>
+    <div class="file-list border rounded p-1" id="fileList" style="max-height:140px;overflow-y:auto"></div>
+  </div>
+
+  <!-- Divider -->
+  <div class="d-flex align-items-center my-3">
+    <hr class="flex-grow-1"><span class="px-3 text-body-secondary divider-text">or enter a URL</span><hr class="flex-grow-1">
+  </div>
+
+  <!-- URL Input -->
+  <div class="input-group input-group-sm mb-3">
+    <span class="input-group-text"><i class="bi bi-link-45deg"></i></span>
+    <input type="url" class="form-control" id="urlInput" placeholder="https://www.youtube.com/watch?v=...">
+  </div>
+
+  <!-- Convert Button -->
+  <div class="d-grid mb-4">
+    <button class="btn btn-primary" id="convertBtn">
+      <span class="spinner-border spinner-border-sm me-1" id="convertSpinner" style="display:none" role="status"></span>
+      <span id="convertText"><i class="bi bi-lightning-charge-fill me-1"></i>Convert to Markdown</span>
+    </button>
+  </div>
+
+  <!-- Error Alert -->
+  <div class="alert alert-danger alert-dismissible py-2 small" id="errorAlert" role="alert">
+    <i class="bi bi-exclamation-triangle-fill me-1"></i><span id="errorText"></span>
+    <button type="button" class="btn-close btn-close-sm" onclick="document.getElementById('errorAlert').style.display='none'"></button>
+  </div>
+
+  <!-- ═══ Single Result Card ═══ -->
+  <div class="card" id="resultCard">
+    <div class="card-header py-2 d-flex align-items-center gap-2">
+      <i class="bi bi-file-earmark-code text-primary"></i>
+      <span class="text-truncate small fw-medium" id="sourceName"></span>
+      <small class="text-body-secondary ms-auto me-2 text-nowrap" id="charCount"></small>
+      <div class="btn-group btn-group-sm">
+        <button class="btn btn-outline-primary copy-btn" data-target="markdownOutput"><i class="bi bi-clipboard me-1"></i>Copy</button>
+        <button class="btn btn-outline-primary export-btn" data-source="" data-target="markdownOutput"><i class="bi bi-download me-1"></i>Export</button>
+        <button class="btn btn-outline-info preview-btn" data-target="markdownOutput"><i class="bi bi-eye me-1"></i>Preview</button>
+      </div>
+    </div>
+    <div class="card-body p-0">
+      <pre class="output-area" id="markdownOutput"></pre>
+    </div>
+  </div>
+
+  <!-- ═══ Batch Results ═══ -->
+  <div id="batchResults">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <span class="fw-medium"><i class="bi bi-collection me-1 text-primary"></i>Batch Results <small class="text-body-secondary" id="batchSummary"></small></span>
+      <button class="btn btn-sm btn-success" id="downloadZip"><i class="bi bi-file-earmark-zip me-1"></i>Download All as ZIP</button>
+    </div>
+    <div class="progress batch-progress mb-3" id="batchProgressBar" style="display:none">
+      <div class="progress-bar bg-primary" id="batchProgress" style="width:0%"></div>
+    </div>
+    <div id="batchResultList"></div>
+  </div>
+
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+  const dropZone     = document.getElementById('dropZone');
+  const fileInput    = document.getElementById('fileInput');
+  const fileListArea = document.getElementById('fileListArea');
+  const fileList     = document.getElementById('fileList');
+  const fileCountEl  = document.getElementById('fileCount');
+  const clearAll     = document.getElementById('clearAll');
+  const urlInput     = document.getElementById('urlInput');
+  const convertBtn   = document.getElementById('convertBtn');
+  const convertText  = document.getElementById('convertText');
+  const convertSpin  = document.getElementById('convertSpinner');
+  const resultCard   = document.getElementById('resultCard');
+  const sourceName   = document.getElementById('sourceName');
+  const charCount    = document.getElementById('charCount');
+  const mdOutput     = document.getElementById('markdownOutput');
+  const errorAlert   = document.getElementById('errorAlert');
+  const errorText    = document.getElementById('errorText');
+  const batchResults = document.getElementById('batchResults');
+  const batchList    = document.getElementById('batchResultList');
+  const batchSummary = document.getElementById('batchSummary');
+  const downloadZip  = document.getElementById('downloadZip');
+  const batchPBar    = document.getElementById('batchProgressBar');
+  const batchProgress= document.getElementById('batchProgress');
+
+  let batchData = [];
+
+  /* ── drop zone ── */
+  dropZone.addEventListener('click', () => fileInput.click());
+  ['dragenter','dragover'].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.add('drag-over'); }));
+  ['dragleave','drop'].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.remove('drag-over'); }));
+  dropZone.addEventListener('drop', e => { if(e.dataTransfer.files.length){ fileInput.files=e.dataTransfer.files; showFiles(); }});
+  fileInput.addEventListener('change', showFiles);
+
+  function showFiles(){
+    const files=fileInput.files;
+    if(!files.length){fileListArea.style.display='none';return}
+    fileCountEl.textContent=files.length;
+    fileList.innerHTML='';
+    for(const f of files){
+      const div=document.createElement('div'); div.className='file-item';
+      div.innerHTML=`<i class="bi bi-file-earmark text-primary"></i><span class="text-truncate flex-grow-1">${esc(f.name)}</span><small class="text-body-secondary">${fmtSize(f.size)}</small>`;
+      fileList.appendChild(div);
+    }
+    fileListArea.style.display='block'; urlInput.value='';
+  }
+
+  clearAll.addEventListener('click', () => { fileInput.value=''; fileListArea.style.display='none'; });
+  urlInput.addEventListener('input', () => { if(urlInput.value.trim()){fileInput.value='';fileListArea.style.display='none';} });
+  urlInput.addEventListener('keydown', e => { if(e.key==='Enter') convertBtn.click(); });
+
+  /* ── convert ── */
+  convertBtn.addEventListener('click', async () => {
+    const url=urlInput.value.trim(), files=fileInput.files, hasFile=files.length>0;
+    if(!url&&!hasFile){showError('Select file(s) or enter a URL first.');return}
+    hideError(); resultCard.style.display='none'; batchResults.style.display='none';
+    batchList.innerHTML=''; batchData=[];
+
+    if(url||files.length===1){
+      setLoading(true);
+      const fd=new FormData();
+      if(url) fd.append('url',url); else fd.append('file',files[0]);
+      try{
+        const r=await fetch('/convert',{method:'POST',body:fd});
+        const d=await r.json();
+        if(d.success) showSingleResult(d.markdown,d.source);
+        else showError(d.error||'Conversion failed.');
+      }catch(err){showError('Request failed: '+err.message)}
+      finally{setLoading(false)}
+      return;
+    }
+
+    setLoading(true); batchResults.style.display='block';
+    batchPBar.style.display='block'; batchProgress.style.width='0%';
+    const fd=new FormData();
+    for(const f of files) fd.append('files',f);
+
+    try{
+      const r=await fetch('/convert-batch',{method:'POST',body:fd});
+      const d=await r.json();
+      if(!d.success){showError(d.error||'Batch conversion failed.');return}
+      batchData=d.results;
+      const ok=d.results.filter(r=>r.success).length, fail=d.results.length-ok;
+      batchSummary.textContent=`— ${ok} converted${fail?', '+fail+' failed':''}`;
+
+      d.results.forEach((item,i) => {
+        batchProgress.style.width=`${((i+1)/d.results.length*100).toFixed(0)}%`;
+        const id=`batchOutput_${i}`, card=document.createElement('div');
+        card.className='result-entry';
+        if(item.success){
+          const words=item.markdown.trim().split(/\s+/).filter(Boolean).length;
+          card.innerHTML=`
+            <div class="card"><div class="card-header py-2 d-flex align-items-center gap-2" data-collapse-target="#collapse_${i}">
+              <i class="bi bi-chevron-right me-1 small collapse-icon"></i>
+              <i class="bi bi-file-earmark-check text-success"></i>
+              <span class="text-truncate small fw-medium">${esc(item.source)}</span>
+              <small class="text-body-secondary ms-auto me-2 text-nowrap">${words.toLocaleString()} words</small>
+              <div class="btn-group btn-group-sm">
+                <button class="btn btn-primary copy-btn" data-target="${id}"><i class="bi bi-clipboard me-1"></i>Copy</button>
+                <button class="btn btn-primary export-btn" data-source="${esc(item.source)}" data-target="${id}"><i class="bi bi-download me-1"></i>Export</button>
+                <button class="btn btn-secondary preview-btn" data-target="${id}"><i class="bi bi-eye me-1"></i>Preview</button>
+              </div>
+            </div>
+            <div class="collapse" id="collapse_${i}"><div class="card-body p-0">
+              <pre class="output-area" id="${id}">${esc(item.markdown||'(empty)')}</pre>
+            </div></div></div>`;
+        } else {
+          card.innerHTML=`<div class="card border-danger"><div class="card-header py-2 d-flex align-items-center gap-2">
+            <i class="bi bi-file-earmark-x text-danger"></i>
+            <span class="text-truncate small fw-medium">${esc(item.source)}</span>
+            <small class="text-danger ms-auto">${esc(item.error||'Unknown error')}</small>
+          </div></div>`;
+        }
+        batchList.appendChild(card);
+      });
+      const firstOk=d.results.findIndex(r=>r.success);
+      if(firstOk>=0){const el=document.getElementById(`collapse_${firstOk}`);if(el)el.classList.add('show')}
+      setTimeout(()=>{batchPBar.style.display='none'},600);
+    }catch(err){showError('Batch request failed: '+err.message)}
+    finally{setLoading(false)}
+  });
+
+  function showSingleResult(markdown,source){
+    const txt=markdown||'(empty result)';
+    mdOutput.textContent=txt; sourceName.textContent=source||'result';
+    const words=txt.trim().split(/\s+/).filter(Boolean).length;
+    charCount.textContent=`${words.toLocaleString()} words · ${txt.length.toLocaleString()} chars`;
+    resultCard.style.display='block';
+    resultCard.querySelector('.export-btn').dataset.source=source||'output';
+    resultCard.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+
+  /* ── ZIP ── */
+  downloadZip.addEventListener('click', async () => {
+    const items=batchData.filter(r=>r.success).map(r=>({source:r.source,markdown:r.markdown}));
+    if(!items.length){showError('No successful conversions to download.');return}
+    downloadZip.disabled=true;
+    downloadZip.innerHTML='<span class="spinner-border spinner-border-sm me-1"></span>Zipping…';
+    try{
+      const r=await fetch('/download-zip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})});
+      const blob=await r.blob();
+      const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:'markitdown-results.zip'});
+      a.click(); URL.revokeObjectURL(a.href);
+    }catch(err){showError('ZIP download failed: '+err.message)}
+    finally{downloadZip.disabled=false;downloadZip.innerHTML='<i class="bi bi-file-earmark-zip me-1"></i>Download All as ZIP'}
+  });
+
+  /* ── delegated buttons ── */
+  document.addEventListener('click', e => {
+    
+    /* collapse toggle — only when clicking header, not buttons */
+    const header = e.target.closest('[data-collapse-target]');
+    if(header && !e.target.closest('.btn-group')){
+      const el = document.querySelector(header.dataset.collapseTarget);
+      if(el) new bootstrap.Collapse(el).toggle();
+      return;
+    }
+
+    /* copy */
+    const copyEl=e.target.closest('.copy-btn');
+    if(copyEl){
+      const t=document.getElementById(copyEl.dataset.target); if(!t)return;
+      navigator.clipboard.writeText(t.textContent).then(()=>{
+        const o=copyEl.innerHTML;
+        copyEl.innerHTML='<i class="bi bi-check2 me-1"></i>Copied!';
+        copyEl.classList.replace('btn-outline-primary','btn-outline-success');
+        setTimeout(()=>{copyEl.innerHTML=o;copyEl.classList.replace('btn-outline-success','btn-outline-primary')},2000);
+      });return;
+    }
+    /* export */
+    const expEl=e.target.closest('.export-btn');
+    if(expEl){
+      const t=document.getElementById(expEl.dataset.target); if(!t)return;
+      const src=(expEl.dataset.source||'output').replace(/\.[^.]+$/,'');
+      const blob=new Blob([t.textContent],{type:'text/markdown;charset=utf-8'});
+      const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:src+'.md'});
+      a.click();URL.revokeObjectURL(a.href);return;
+    }
+    /* preview */
+    const prevEl=e.target.closest('.preview-btn');
+    if(prevEl){
+      const t=document.getElementById(prevEl.dataset.target); if(!t)return;
+      sessionStorage.setItem('mid-preview-md', t.textContent);
+      
+      // grab filename from the closest card header
+      const header = prevEl.closest('.card-header');
+      const nameEl = header?.querySelector('.fw-medium');
+      if(nameEl) sessionStorage.setItem('mid-preview-name', nameEl.textContent.trim());
+
+      //window.location.href='/preview';
+      window.open('/preview', '_blank');
+      return;
+    }
+  });
+
+  /* collapse chevron */
+  document.addEventListener('shown.bs.collapse', e => {const i=e.target.previousElementSibling?.querySelector('.collapse-icon');if(i)i.style.transform='rotate(90deg)'});
+  document.addEventListener('hidden.bs.collapse', e => {const i=e.target.previousElementSibling?.querySelector('.collapse-icon');if(i)i.style.transform=''});
+
+  /* helpers */
+  function setLoading(on){
+    convertBtn.disabled=on;convertSpin.style.display=on?'inline-block':'none';
+    convertText.innerHTML=on?'Converting…':'<i class="bi bi-lightning-charge-fill me-1"></i>Convert to Markdown';
+  }
+  function showError(m){errorText.textContent=m;errorAlert.style.display='block'}
+  function hideError(){errorAlert.style.display='none'}
+  function fmtSize(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';return(b/1048576).toFixed(1)+' MB'}
+  function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+});
+</script>
+{% endblock %}

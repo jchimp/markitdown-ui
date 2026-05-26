@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}MarkItDown{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <style>
+    :root{
+      --dz-border:rgba(255,255,255,.15);
+      --dz-bg:rgba(255,255,255,.02);
+      --dz-hover:rgba(13,110,253,.08);
+      --dz-active:#0d6efd;
+    }
+    [data-bs-theme="light"]{
+      --dz-border:rgba(0,0,0,.13);
+      --dz-bg:rgba(0,0,0,.015);
+      --dz-hover:rgba(13,110,253,.06);
+    }
+    body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;min-height:100vh;margin:0}
+    main{flex:1}
+    .nav-pills .nav-link.active{background:#0d6efd}
+    .nav-pills .nav-link{color:var(--bs-body-color);font-size:.85rem}
+    {% block extra_css %}{% endblock %}
+  </style>
+</head>
+<body>
+
+<!-- ════════════ NAVBAR ════════════ -->
+<nav class="navbar px-3 py-2 border-bottom">
+  <div class="container-fluid d-flex align-items-center gap-3">
+    <span class="navbar-brand mb-0 fw-semibold">
+      <i class="bi bi-markdown-fill me-1 text-primary"></i>MarkItDown
+    </span>
+    <ul class="nav nav-pills" id="mainNav">
+      <li class="nav-item">
+        <a class="nav-link {% block nav_convert %}{% endblock %}" href="/">
+          <i class="bi bi-arrow-repeat me-1"></i>Convert
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {% block nav_preview %}{% endblock %}" href="/preview">
+          <i class="bi bi-eye me-1"></i>Preview
+        </a>
+      </li>      
+      <li class="nav-item d-flex align-items-center ms-2" id="previewFileTag" style="display:none!important">
+        <span class="badge text-bg-info">
+        <i class="bi bi-file-earmark-text me-1"></i><span id="previewFileName"></span>
+        </span>
+      </li>
+    </ul>
+    <button class="btn btn-sm btn-outline-secondary border-0 ms-auto" id="themeToggle" title="Toggle theme">
+      <i class="bi bi-sun-fill"></i>
+    </button>
+  </div>
+</nav>
+
+{% block body %}{% endblock %}
+
+<!-- ════════════ THEME JS ════════════ -->
+<script>
+(function(){
+  const html = document.documentElement;
+  const btn  = document.getElementById('themeToggle');
+  const saved = localStorage.getItem('mid-theme') || 'dark';
+  html.setAttribute('data-bs-theme', saved);
+  sync();
+  btn.addEventListener('click', () => {
+    const next = html.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-bs-theme', next);
+    localStorage.setItem('mid-theme', next);
+    sync();
+    document.dispatchEvent(new CustomEvent('theme-changed', {detail:next}));
+  });
+  function sync(){
+    const d = html.getAttribute('data-bs-theme') === 'dark';
+    btn.innerHTML = d ? '<i class="bi bi-sun-fill"></i>' : '<i class="bi bi-moon-stars-fill"></i>';
+  }
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

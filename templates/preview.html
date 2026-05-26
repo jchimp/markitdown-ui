@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+
+{% block title %}MarkItDown — Preview{% endblock %}
+{% block nav_preview %}active{% endblock %}
+
+{% block extra_css %}
+    /* ── split pane layout ── */
+    .split-container{display:flex;flex:1;overflow:hidden}
+    .pane{flex:1;display:flex;flex-direction:column;min-width:0}
+    .pane-header{
+      padding:.5rem .8rem;font-size:.78rem;font-weight:600;
+      border-bottom:1px solid var(--bs-border-color);
+      display:flex;align-items:center;gap:.5rem;
+      flex-shrink:0;
+    }
+    .pane-body{flex:1;overflow-y:auto;position:relative}
+    .gutter{
+      width:5px;cursor:col-resize;flex-shrink:0;
+      background:var(--bs-border-color);transition:background .15s;
+    }
+    .gutter:hover,.gutter.dragging{background:var(--dz-active)}
+
+    /* ── editor ── */
+    #mdEditor{
+      width:100%;height:100%;resize:none;border:none;outline:none;
+      padding:1rem;margin:0;
+      font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;
+      font-size:.82rem;line-height:1.6;
+      background:transparent;color:inherit;
+      tab-size:4;
+    }
+
+    /* ── rendered preview: GitHub-flavored style ── */
+    .md-rendered{padding:1.2rem 1.5rem;font-size:.9rem;line-height:1.7}
+
+    /* GitHub-ish markdown body */
+    .md-rendered h1{font-size:1.8em;font-weight:700;border-bottom:1px solid var(--bs-border-color);padding-bottom:.3em;margin:1.2em 0 .6em}
+    .md-rendered h2{font-size:1.45em;font-weight:600;border-bottom:1px solid var(--bs-border-color);padding-bottom:.25em;margin:1.1em 0 .5em}
+    .md-rendered h3{font-size:1.2em;font-weight:600;margin:1em 0 .4em}
+    .md-rendered h4{font-size:1em;font-weight:600;margin:.8em 0 .3em}
+    .md-rendered h5,
+    .md-rendered h6{font-size:.9em;font-weight:600;margin:.6em 0 .2em;color:var(--bs-secondary-color)}
+
+    .md-rendered p{margin:0 0 .8em}
+    .md-rendered a{color:#58a6ff;text-decoration:none}
+    .md-rendered a:hover{text-decoration:underline}
+
+    .md-rendered blockquote{
+      border-left:4px solid var(--bs-border-color);
+      margin:0 0 1em;padding:.4em 1em;
+      color:var(--bs-secondary-color);
+    }
+
+    .md-rendered code{
+      font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;
+      font-size:.88em;padding:.15em .35em;border-radius:4px;
+      background:rgba(128,128,128,.15);
+    }
+    .md-rendered pre{
+      background:rgba(128,128,128,.1);border-radius:6px;
+      padding:.9em 1em;overflow-x:auto;margin:0 0 1em;
+      border:1px solid var(--bs-border-color);
+    }
+    .md-rendered pre code{background:transparent;padding:0;font-size:.82rem}
+
+    .md-rendered table{border-collapse:collapse;width:100%;margin:0 0 1em}
+    .md-rendered th,.md-rendered td{
+      border:1px solid var(--bs-border-color);
+      padding:.45em .7em;text-align:left;font-size:.85rem;
+    }
+    .md-rendered th{font-weight:600;background:rgba(128,128,128,.08)}
+    .md-rendered tr:nth-child(even){background:rgba(128,128,128,.04)}
+
+    .md-rendered ul,.md-rendered ol{padding-left:1.8em;margin:0 0 .8em}
+    .md-rendered li{margin:.15em 0}
+    .md-rendered li>ul,.md-rendered li>ol{margin:.1em 0 0}
+
+    .md-rendered hr{border:none;border-top:2px solid var(--bs-border-color);margin:1.5em 0}
+    .md-rendered img{max-width:100%;border-radius:6px}
+
+    /* task lists */
+    .md-rendered input[type="checkbox"]{margin-right:.4em;transform:scale(1.1);vertical-align:middle}
+
+    /* ── toolbar ── */
+    .preview-toolbar{display:flex;gap:.3rem;align-items:center}
+
+    /* ── placeholder ── */
+    .editor-placeholder{
+      position:absolute;top:1rem;left:1rem;
+      color:var(--bs-secondary-color);font-size:.85rem;
+      pointer-events:none;opacity:.6;
+      font-family:'Cascadia Code','Fira Code','JetBrains Mono','Consolas',monospace;
+    }
+
+    /* ── word/char counter ── */
+    .status-bar{
+      padding:.25rem .8rem;font-size:.72rem;
+      border-top:1px solid var(--bs-border-color);
+      color:var(--bs-secondary-color);
+      display:flex;gap:1rem;flex-shrink:0;
+    }
+{% endblock %}
+
+{% block body %}
+<div class="split-container" id="splitContainer">
+
+  <!-- ═══ LEFT: Editor ═══ -->
+  <div class="pane" id="editorPane">
+    <div class="pane-header">
+      <i class="bi bi-pencil-square text-primary"></i> Markdown Source
+      <div class="ms-auto preview-toolbar">
+        <button class="btn btn-sm btn-outline-secondary border-0" id="wrapToggle" title="Toggle word wrap">
+          <i class="bi bi-text-wrap"></i>
+        </button>
+        <button class="btn btn-sm btn-outline-secondary border-0" id="clearEditor" title="Clear">
+          <i class="bi bi-trash3"></i>
+        </button>
+      </div>
+    </div>
+    <div class="pane-body">
+      <div class="editor-placeholder" id="editorPlaceholder">Paste or type Markdown here…</div>
+      <textarea id="mdEditor" spellcheck="false"></textarea>
+    </div>
+    <div class="status-bar" id="editorStatus">
+      <span id="editorWords">0 words</span>
+      <span id="editorChars">0 chars</span>
+      <span id="editorLines">0 lines</span>
+    </div>
+  </div>
+
+  <!-- ═══ GUTTER ═══ -->
+  <div class="gutter" id="gutter"></div>
+
+  <!-- ═══ RIGHT: Rendered Preview ═══ -->
+  <div class="pane" id="previewPane">
+    <div class="pane-header">
+      <i class="bi bi-eye text-info"></i> Rendered Preview
+      <div class="ms-auto preview-toolbar">
+        <select class="form-select form-select-sm border-0" id="styleSelect" style="width:auto;font-size:.75rem">
+          <option value="github" selected>GitHub</option>
+          <option value="obsidian">Obsidian</option>
+        </select>
+        <button class="btn btn-sm btn-outline-secondary border-0" id="copyRendered" title="Copy HTML">
+          <i class="bi bi-clipboard-code"></i>
+        </button>
+      </div>
+    </div>
+    <div class="pane-body">
+      <div class="md-rendered" id="mdPreview">
+        <p style="color:var(--bs-secondary-color);font-style:italic">Preview will appear here…</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- marked.js for rendering + highlight.js for code blocks -->
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked-gfm-heading-id@4/lib/index.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" id="hlTheme">
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+
+  const editor       = document.getElementById('mdEditor');
+  const preview      = document.getElementById('mdPreview');
+  const placeholder  = document.getElementById('editorPlaceholder');
+  const styleSelect  = document.getElementById('styleSelect');
+  const wrapToggle   = document.getElementById('wrapToggle');
+  const clearEditor  = document.getElementById('clearEditor');
+  const copyRendered = document.getElementById('copyRendered');
+  const wordsEl      = document.getElementById('editorWords');
+  const charsEl      = document.getElementById('editorChars');
+  const linesEl      = document.getElementById('editorLines');
+  const gutter       = document.getElementById('gutter');
+  const editorPane   = document.getElementById('editorPane');
+  const hlSheet      = document.getElementById('hlTheme');
+
+  let wordWrap = true;
+  editor.style.whiteSpace = 'pre-wrap';
+
+  /* ── marked config ── */
+  marked.setOptions({
+    gfm: true,
+    breaks: true,
+    highlight: (code, lang) => {
+      if(lang && hljs.getLanguage(lang))
+        return hljs.highlight(code, {language:lang}).value;
+      return hljs.highlightAuto(code).value;
+    }
+  });
+
+  /* ── render ── */
+  function render(){
+    const src = editor.value;
+    placeholder.style.display = src ? 'none' : 'block';
+
+    if(!src.trim()){
+      preview.innerHTML = '<p style="color:var(--bs-secondary-color);font-style:italic">Preview will appear here…</p>';
+    } else {
+      preview.innerHTML = marked.parse(src);
+    }
+
+    // stats
+    const words = src.trim() ? src.trim().split(/\s+/).length : 0;
+    wordsEl.textContent = words.toLocaleString() + ' words';
+    charsEl.textContent = src.length.toLocaleString() + ' chars';
+    linesEl.textContent = (src.split('\n').length).toLocaleString() + ' lines';
+  }
+
+  editor.addEventListener('input', render);
+
+  /* ── tab key support in editor ── */
+  editor.addEventListener('keydown', e => {
+    if(e.key === 'Tab'){
+      e.preventDefault();
+      const s = editor.selectionStart, end = editor.selectionEnd;
+      editor.value = editor.value.substring(0, s) + '  ' + editor.value.substring(end);
+      editor.selectionStart = editor.selectionEnd = s + 2;
+      render();
+    }
+  });
+
+  /* ── load from sessionStorage (from Convert page) ── */
+  const incoming = sessionStorage.getItem('mid-preview-md');
+  if(incoming){
+    editor.value = incoming;
+    sessionStorage.removeItem('mid-preview-md');
+    render();
+  }
+  
+    /* ── load filename if passed ── */
+    const incomingName = sessionStorage.getItem('mid-preview-name');
+    if(incomingName){
+        sessionStorage.removeItem('mid-preview-name');
+        const tag = document.getElementById('previewFileTag');
+        const nameSpan = document.getElementById('previewFileName');
+        if(tag && nameSpan){
+            nameSpan.textContent = incomingName;
+            tag.style.display = 'flex !important';
+            tag.classList.remove('d-none');
+            tag.style.cssText = '';  // clear the hide
+        }
+    }
+
+  /* ── style switcher ── */
+  const obsidianOverrides = `
+    .md-rendered{font-family:'Inter','Segoe UI',system-ui,sans-serif}
+    .md-rendered h1{border-bottom:none;color:#7f6df2}
+    .md-rendered h2{border-bottom:none;color:#7f6df2}
+    .md-rendered h3{color:#7f6df2}
+    .md-rendered a{color:#7f6df2}
+    .md-rendered blockquote{border-left-color:#7f6df2;background:rgba(127,109,242,.06)}
+    .md-rendered code{background:rgba(127,109,242,.12)}
+    .md-rendered pre{background:rgba(30,30,40,.6);border-color:rgba(127,109,242,.2)}
+  `;
+
+  let obsidianStyle = null;
+
+  styleSelect.addEventListener('change', () => {
+    if(styleSelect.value === 'obsidian'){
+      if(!obsidianStyle){
+        obsidianStyle = document.createElement('style');
+        obsidianStyle.textContent = obsidianOverrides;
+      }
+      document.head.appendChild(obsidianStyle);
+    } else {
+      if(obsidianStyle && obsidianStyle.parentNode) obsidianStyle.remove();
+    }
+  });
+
+  /* ── theme sync for highlight.js ── */
+  function syncHlTheme(){
+    const dark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+    hlSheet.href = dark
+      ? 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css'
+      : 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css';
+  }
+  syncHlTheme();
+  document.addEventListener('theme-changed', syncHlTheme);
+
+  /* ── word wrap toggle ── */
+  wrapToggle.addEventListener('click', () => {
+    wordWrap = !wordWrap;
+    editor.style.whiteSpace = wordWrap ? 'pre-wrap' : 'pre';
+    wrapToggle.classList.toggle('text-primary', wordWrap);
+  });
+
+  /* ── clear ── */
+  clearEditor.addEventListener('click', () => {
+      editor.value = '';
+      render();
+      editor.focus();
+      const tag = document.getElementById('previewFileName');
+      if(tag) tag.style.display = 'none';
+    });
+
+  /* ── copy rendered HTML ── */
+  copyRendered.addEventListener('click', () => {
+    navigator.clipboard.writeText(preview.innerHTML).then(() => {
+      const o = copyRendered.innerHTML;
+      copyRendered.innerHTML = '<i class="bi bi-check2"></i>';
+      setTimeout(() => { copyRendered.innerHTML = o; }, 1500);
+    });
+  });
+
+  /* ── gutter drag resize ── */
+  let dragging = false;
+  gutter.addEventListener('mousedown', e => {
+    dragging = true;
+    gutter.classList.add('dragging');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove', e => {
+    if(!dragging) return;
+    const container = document.getElementById('splitContainer');
+    const rect = container.getBoundingClientRect();
+    const pct = ((e.clientX - rect.left) / rect.width * 100);
+    const clamped = Math.min(80, Math.max(20, pct));
+    editorPane.style.flex = `0 0 ${clamped}%`;
+  });
+
+  document.addEventListener('mouseup', () => {
+    if(!dragging) return;
+    dragging = false;
+    gutter.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  });
+
+});
+</script>
+{% endblock %}
